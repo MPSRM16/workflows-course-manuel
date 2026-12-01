@@ -59,28 +59,28 @@
   | Slurm: `srun --cpus-per-task=<workers>` | 12.1 s | 17.0 s |
 
   `diff` showed identical TSVs for 1 and 2 workers. Two workers were not faster. Reading the 409 MB CSV and importing pandas/PyMC happen once, before any fit starts, and cannot be shared between workers. Only two fits of about 1-2 s each can run in parallel, so the time saved is smaller than the cost of starting a second worker process. The timings are single runs on a shared cluster, so differences of a few seconds should not be over-interpreted.
-* **Larger test (20 genes, `srun --cpus-per-task=<workers>`):** To check that the parallel path works i decied that i should try an "overkill" test so i can see how to actually take advantage of this, I ran 1, 2 and 5 workers:
 
-  | Workers | Elapsed (s) | Speedup |
-  |---|---|---|
-  | 1 | 40.6 | 1.0× |
-  | 2 | 32.5 | 1.25× |
-  | 5 | 26.7 | 1.5× |
-
-  The TSVs were identical for all three runs. The speedup is real but sub-linear, because the CSV read and imports are serial and each worker pays its own start-up cost.
-  (this was just some palying around with claude to actually see how using dask can improve so ignore the mutiple random tsv here
-  
-  )
 * **Conclusion:** Dask processes pay off when there are many fits. For the 2-gene exercise case, start-up overhead dominates, so the serial loop is as fast or faster.
 * **Plot:** `python3 plot_dependency.py BRCA` was run with the same cohort code as the comparison script.
 
 
 ## 4. Submit the comparison and its plot
 
-* **Launcher `launch.sh`:** A Bash script that takes the cohort code (default `BRCA`) and submits two jobs from `analysis/`:
-  * `sbatch --parsable --cpus-per-task=1 --job-name=compare -o compare-%j.log --wrap="./compare_dependency.py $cohort KRAS PIK3CA"` queues the comparison on one CPU. `--parsable` prints only the job ID, which is stored in `jid`.
-  * `sbatch --parsable --dependency=afterok:$jid --job-name=plot -o plot-%j.log --wrap="python3 plot_dependency.py $cohort"` queues the plot immediately, but Slurm only starts it after the comparison job exits with status 0.
-  * `%j` gives each job its own log file (`compare-<id>.log`, `plot-<id>.log`). `set -euo pipefail` stops the launcher if a submission fails.
-* **Run (`./launch.sh BRCA`):** Jobs 518 (`compare`) and 519 (`plot`) were submitted. `squeue` showed 519 pending with reason `(Dependency)` while 518 was queued. Afterwards `compare_dependency-BRCA.tsv` and `plot_dependency-BRCA.pdf` existed with fresh timestamps (the old files had been deleted first), and `compare-518.log` showed both fits finishing without errors. `./launch.sh LUSC` worked the same way.
+* **Launcher `launch.sh`:** A Bash script that takes the cohort code (default `BRCA`) and an optional number of workers (default `1`), and submits two jobs from `analysis/`:
+  * `sbatch --parsable --cpus-per-task=$workers --job-name=compare-$cohort -o compare-%j.log --wrap="./compare_dependency.py --workers=$workers $cohort KRAS PIK3CA"` queues the comparison. The number of CPUs requested matches the number of parallel fits (`workers`), so the default of 1 runs on a single CPU. `--parsable` prints only the job ID, which is stored in `jid`. `${jid%%;*}` strips the cluster name that `--parsable` appends (`id;cluster`) on multi-cluster setups, leaving just the ID.
+  * `sbatch --parsable --dependency=afterok:$jid --job-name=plot-$cohort -o plot-%j.log --wrap="python3 plot_dependency.py $cohort"` queues the plot on one CPU immediately, but Slurm only starts it after the comparison job exits with status 0.
+  * Job names include the cohort (`compare-BRCA`, `plot-BRCA`) so runs for different cohorts can be told apart in `squeue`. `%j` gives each job its own log file (`compare-<id>.log`, `plot-<id>.log`). The launcher echoes both job IDs, and `set -euo pipefail` stops it if a submission fails.
+* **Run (`./launch.sh BRCA`):** Jobs 518 (`compare-BRCA`) and 519 (`plot-BRCA`) were submitted. `squeue` showed 519 pending with reason `(Dependency)` while 518 was queued. Afterwards `compare_dependency-BRCA.tsv` and `plot_dependency-BRCA.pdf` existed with fresh timestamps (the old files had been deleted first), and `compare-518.log` showed both fits finishing without errors. `./launch.sh LUSC` worked the same way.
 * **Verification:** `sacct -j 518,519 ...` returned "Slurm accounting storage is disabled", so the outcomes were verified through the `squeue` dependency state, the log files and the freshly created output files.
-* **Note:** The launcher submits my rewritten `compare_dependency.py`, which takes the same arguments as the starter and reproduces its results.
+* **Note:** The launcher submits my rewritten `compare_dependency.py`, which accepts the starter's arguments plus an optional `--workers=N` flag for running the fits in parallel. With the default of 1 worker it reproduces the starter's results.
+
+
+* **FINAL NOTE**: The w something tsv files was just some testing including more genes and stuff to actually try to seee dask and number of cpu and workers actaully have some gain in performance
+* **Larger test (20 genes, `srun --cpus-per-task=<workers>`):** o check whether the parallel path pays off when there is more work, I ran a 20-gene comparison with 1, 2 and 5 workers via srun --cpus-per-task=<workers>.  The 
+  | Workers | Elapsed (s) | Speedup |
+  |---|---|---|
+  | 1 | 40.6 | 1.0× |
+  | 2 | 32.5 | 1.25× |
+  | 5 | 26.7 | 1.5× |
+
+TSVs were identical across all three runs. Speedup is real but sub-linear because the CSV read and imports are serial and each worker process pays its own start-up cost. The extra TSV files in the directory come from these test runs.
