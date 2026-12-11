@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-import argparse
-import pandas as pd
+from argparse import ArgumentParser
+
+from dask import compute, delayed
 import numpy as np
+import pandas as pd
 import pymc as pm
-from dask import delayed
+
 
 # Use this fit unchanged throughout the exercise.
 def fit(gene, is_cohort, score, cohort):
@@ -21,48 +23,32 @@ def fit(gene, is_cohort, score, cohort):
                 lower=lower, median=median, upper=upper)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--workers", type=int, default=1) 
-    ap.add_argument("cohort", help="OncotreeCode, e.g. BRCA or LUSC")
-    ap.add_argument("genes", nargs="+", help="gene symbols, e.g. KRAS PIK3CA")
-    args = ap.parse_args()
+if __name__ == "__main__":
+    parser = ArgumentParser()
+    parser.add_argument("--cohort", default="BRCA")
+    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("genes", nargs="*", default=["KRAS", "PIK3CA"])
+    args = parser.parse_args()
 
-    # 1. metadata: only two columns, only LUAD + the cohort
-    meta = pd.read_csv("../data/Model.csv", usecols=["ModelID", "OncotreeCode"])
-    meta = meta[meta.OncotreeCode.isin(["LUAD", args.cohort])]
-    meta = meta.assign(is_cohort=(meta.OncotreeCode == args.cohort).astype(int))
+    models = pd.read_csv("../data/Model.csv", usecols=["ModelID", "OncotreeCode"])
+    models = models.loc[models["OncotreeCode"].isin(["LUAD", args.cohort])]
 
-    # 2. gene effects: read the header first, then load only what we need
-    header = pd.read_csv("../data/CRISPRGeneEffect.csv", nrows=0).columns
-    id_col = header[0]                                   # first column holds the ModelID
-    wanted = {c: c.partition(" (")[0] for c in header[1:] if c.partition(" (")[0] in args.genes}
-    missing = set(args.genes) - set(wanted.values())
-    if missing:
-        raise SystemExit(f"genes not found: {sorted(missing)}")
-    eff = (pd.read_csv("../data/CRISPRGeneEffect.csv", usecols=[id_col, *wanted])
-             .rename(columns={id_col: "ModelID", **wanted}))
+    effect_name = lambda name: "ModelID" if name == "Unnamed: 0" else name.partition(" (")[0]
+    wanted = lambda name: effect_name(name) in {"ModelID", *args.genes}
+    effects = pd.read_csv("../data/CRISPRGeneEffect.csv", usecols=wanted)
 
-    # 3. join (eff on the left keeps the starter's row order) and check 1 row per model
-    df = eff.merge(meta[["ModelID", "is_cohort"]], on="ModelID",
-                   how="inner", validate="one_to_one")
+    groups = (
+        effects.rename(columns=effect_name)
+        .merge(models, on="ModelID")
+        .assign(is_cohort=lambda data: (data["OncotreeCode"] == args.cohort).astype(int))
+        .melt("is_cohort", args.genes, "gene", "score")
+        .dropna()
+        .groupby("gene", sort=False)
+    )
 
-    # 4. wide -> long, drop missing scores
-    long = (df.melt(id_vars=["ModelID", "is_cohort"], var_name="gene", value_name="score")
-              .dropna(subset=["score"]))
-
-    groups = list(long.groupby("gene", sort=False))
-
-    if args.workers == 1:
-        results = []
-        for gene, d in groups:
-            results.append(fit(gene, d.is_cohort, d.score, args.cohort))
-    else:
-        tasks = [delayed(fit)(gene, d.is_cohort.to_numpy(), d.score.to_numpy(), args.cohort)
-                 for gene, d in groups]
-        results = delayed(list)(tasks).compute(scheduler="processes", num_workers=args.workers)
+    tasks = [delayed(fit)(gene, group["is_cohort"], group["score"], args.cohort)
+             for gene, group in groups]
+    scheduler = "synchronous" if args.workers == 1 else "processes"
+    results = compute(*tasks, scheduler=scheduler, num_workers=args.workers, chunksize=1)
 
     pd.DataFrame(results).to_csv(f"compare_dependency-{args.cohort}.tsv", sep="\t", index=False)
-
-if __name__ == "__main__":
-    main()

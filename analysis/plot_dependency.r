@@ -1,16 +1,22 @@
 #!/usr/bin/env Rscript
-rows <- read.delim("compare_dependency-BRCA.tsv")
-cohort <- rows$cohort[1L]
-y <- rev(seq_len(nrow(rows)))
+library(ggplot2)
 
-pdf("plot_dependency-BRCA.pdf", height = 4)
-par(mar = c(5, 6, 3, 1))
-plot(rows$median, y, type = "n", yaxt = "n", ylab = "",
-     xlim = range(0, rows$lower, rows$upper), ylim = c(0.5, max(y) + 0.5),
-     xlab = paste(cohort, "minus LUAD gene effect (95% credible interval)"),
-     main = paste(cohort, "vs LUAD"))
-axis(2, at = y, labels = rows$gene, las = 1)
-abline(v = 0, lty = 2, col = "grey65")
-segments(rows$lower, y, rows$upper, y, col = "#2b6481", lwd = 2)
-points(rows$median, y, pch = 19, col = "#2b6481")
-invisible(dev.off())
+args <- docopt::docopt("
+    Usage: plot_dependency.r [--cohort=<code>]
+
+    Options:
+    --cohort=<code>  Comparison cohort [default: BRCA].
+")
+
+rows <- read.delim(paste0("compare_dependency-", args$cohort, ".tsv"))
+rows$gene <- factor(rows$gene, levels = rev(rows$gene))
+
+plot <- ggplot(rows, aes(median, gene)) +
+    geom_vline(xintercept = 0, linetype = "dashed", colour = "grey65") +
+    geom_pointrange(aes(xmin = lower, xmax = upper), colour = "#2b6481") +
+    expand_limits(x = 0) +
+    labs(x = paste(args$cohort, "minus LUAD gene effect (95% credible interval)"),
+         y = NULL, title = paste(args$cohort, "vs LUAD")) +
+    theme_classic()
+
+ggsave(paste0("plot_dependency-", args$cohort, ".pdf"), plot, width = 7, height = 4)

@@ -31,13 +31,14 @@ measured scores and their `is_cohort` indicators for each gene before calling it
    the requested comparison cohort.
 2. Reshape to one row per model and gene, omit missing scores, and group by gene
    for the fits. Check that the join preserves one row per model before reshaping.
-3. Accept the comparison cohort's `OncotreeCode` followed by the gene symbols.
-   Use `argparse` in Python or `docopt` in R. Code LUAD as `is_cohort = 0` and
+3. Accept the comparison cohort's `OncotreeCode` and the gene symbols.
+   Use `argparse` in Python or `docopt` in R, with `--cohort` and optional
+   positional genes. Code LUAD as `is_cohort = 0` and
    the comparison cohort as `is_cohort = 1`. Use `BRCA` to check your results
    against the starter, then use `LUSC` to compare lung squamous cell
    carcinoma against LUAD. Generalize the filenames in both scripts using
-   the cohort code before the extension. The plot script takes the same
-   cohort code as its argument.
+   the cohort code before the extension. Pass the same cohort code to the plot
+   script with `--cohort`.
 
 ## 3. Run one MCMC fit per worker
 
@@ -51,11 +52,11 @@ Run your revised comparison script and pass the same cohort code to the
 plot script.
 
 ```bash
-python3 compare_dependency.py --workers=2 BRCA KRAS PIK3CA
-python3 plot_dependency.py BRCA
+python3 compare_dependency.py --workers=2 --cohort=BRCA KRAS PIK3CA
+python3 plot_dependency.py --cohort=BRCA
 
-Rscript compare_dependency.r --workers=2 BRCA KRAS PIK3CA
-Rscript plot_dependency.r BRCA
+Rscript compare_dependency.r --workers=2 --cohort=BRCA KRAS PIK3CA
+Rscript plot_dependency.r --cohort=BRCA
 ```
 
 ## 4. Submit the comparison and its plot

@@ -1,17 +1,17 @@
-import argparse
+#!/usr/bin/env python3
+from argparse import ArgumentParser
 import csv
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-ap = argparse.ArgumentParser()
-ap.add_argument("cohort", help="OncotreeCode used in the comparison, e.g. BRCA or LUSC")
-args = ap.parse_args()
+parser = ArgumentParser()
+parser.add_argument("--cohort", default="BRCA")
+cohort = parser.parse_args().cohort
 
-with open(f"compare_dependency-{args.cohort}.tsv", newline="") as source:
+with open(f"compare_dependency-{cohort}.tsv", newline="") as source:
     rows = list(csv.DictReader(source, delimiter="\t"))
-cohort = rows[0]["cohort"]
 
 figure, axis = plt.subplots(figsize=(7, 4))
 for i, row in enumerate(rows):
@@ -24,4 +24,4 @@ axis.invert_yaxis()
 axis.set_xlabel(f"{cohort} minus LUAD gene effect (95% credible interval)")
 axis.set_title(f"{cohort} vs LUAD")
 figure.tight_layout()
-figure.savefig(f"plot_dependency-{args.cohort}.pdf")
+figure.savefig(f"plot_dependency-{cohort}.pdf")
