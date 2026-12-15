@@ -3,9 +3,10 @@
 Workflow: DepMap CRISPR gene effects, cohort vs. LUAD baseline for KRAS and
 PIK3CA, using the Python scripts. Final state: a data module that downloads and
 verifies the inputs, an analysis workflow with a `{cohort}` wildcard (BRCA,
-LUSC), run on Slurm through the executor and a profile. Each task is committed
-and tagged (`task3` … `task8`). A longer log of every step and mistake is in
-`MISTAKES.md`.
+LUSC), run on Slurm through the executor and a profile. The code of the
+intermediate states (Tasks 4–6) is recorded in `exercise_2_MISTAKES.md`, along
+with a longer log of every step and mistake; the git history contains the
+Tasks 1–3, Task 7 and final states.
 
 ---
 
