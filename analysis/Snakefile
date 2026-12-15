@@ -1,6 +1,12 @@
+workdir: workflow.basedir
+
+COHORTS = ["BRCA", "LUSC"]
+
 rule all:
     input:
-        "plot_dependency-BRCA.pdf"
+        expand("compare_dependency-{cohort}.tsv", cohort=COHORTS),
+        expand("plot_dependency-{cohort}.pdf", cohort=COHORTS),
+
 
 module data:
     snakefile: "../data/Snakefile"
@@ -14,15 +20,16 @@ rule compare_dependency:
         gene_effect="../data/CRISPRGeneEffect.csv",
         script="compare_dependency.py",
     output:
-        "compare_dependency-BRCA.tsv"
+        "compare_dependency-{cohort}.tsv"
+    threads: 2
     shell:
-        "python3 {input.script} --cohort BRCA --workers 1 KRAS PIK3CA"
+        "python3 {input.script} --cohort {wildcards.cohort} --workers {threads} KRAS PIK3CA"
 
 rule plot_dependency:
     input:
-        table="compare_dependency-BRCA.tsv",
+        table="compare_dependency-{cohort}.tsv",
         plot_script="plot_dependency.py",
     output:
-        "plot_dependency-BRCA.pdf"
+        "plot_dependency-{cohort}.pdf"
     shell:
-        "python3 {input.plot_script} --cohort BRCA"
+        "python3 {input.plot_script} --cohort {wildcards.cohort}"

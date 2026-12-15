@@ -1,5 +1,5 @@
 executor: slurm
-jobs: 1
+jobs: 2
 slurm-status-command: squeue
 slurm-init-seconds-before-status-checks: 5
 slurm-keep-successful-logs: true #otherwise, logs are deleted after successful completion which is why i dont have the logs from task 6 hahaha
@@ -13,7 +13,3 @@ default-resources:
 set-resources:
     plot_dependency:
         mem_mb: 1024
-
-set-threads:
-    compare_dependency: 1
-    plot_dependency: 1
